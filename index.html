@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestione Spaiati Collaborativa</title>
+    
+    <meta name="theme-color" content="#3b82f6"/>
+    <link rel="manifest" href="data:application/manifest+json,{
+        &quot;name&quot;: &quot;Gestione Spaiati&quot;,
+        &quot;short_name&quot;: &quot;Spaiati&quot;,
+        &quot;start_url&quot;: &quot;.&quot;,
+        &quot;display&quot;: &quot;standalone&quot;,
+        &quot;background_color&quot;: &quot;#ffffff&quot;,
+        &quot;theme_color&quot;: &quot;#3b82f6&quot;,
+        &quot;description&quot;: &quot;App per la gestione collaborativa di articoli spaiati.&quot;,
+        &quot;icons&quot;: [
+            {
+                &quot;src&quot;: &quot;https://placehold.co/192x192/3b82f6/FFFFFF?text=👟&amp;font=noto&quot;,
+                &quot;sizes&quot;: &quot;192x192&quot;,
+                &quot;type&quot;: &quot;image/png&quot;
+            },
+            {
+                &quot;src&quot;: &quot;https://placehold.co/512x512/3b82f6/FFFFFF?text=👟&amp;font=noto&quot;,
+                &quot;sizes&quot;: &quot;512x512&quot;,
+                &quot;type&quot;: &quot;image/png&quot;
+            }
+        ]
+    }">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/html5-qrcode/html5-qrcode.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #888; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #555; }
+        .tab-active { border-bottom-color: #3b82f6; color: #3b82f6; }
+        .tab-inactive { border-bottom-color: transparent; color: #6b7280; }
+        #qr-reader { border: 2px solid #e5e7eb; border-radius: 8px; }
+        .settings-dropdown { display: none; }
+    </style>
+</head>
+<body class="bg-gray-100">
+
+    <div id="app" class="max-w-md mx-auto bg-white shadow-lg rounded-lg h-screen flex flex-col">
+
+        <!-- Header -->
+        <header class="bg-blue-600 text-white p-4 flex items-center justify-between shadow-md relative">
+            <div>
+                <h1 class="text-xl font-bold">Gestione Spaiati</h1>
+                <p id="current-store-name" class="text-xs text-blue-200">Nessuna lista selezionata</p>
+                <p id="user-id-display" class="text-xs text-blue-300 mt-1 font-mono"></p>
+            </div>
+            <div class="flex items-center">
+                 <div id="loading-indicator" class="hidden mr-4">
+                    <i class="fas fa-spinner fa-spin text-xl"></i>
+                </div>
+                <button id="settings-btn" class="p-2 rounded-full hover:bg-blue-700">
+                    <i class="fas fa-ellipsis-v text-xl"></i>
+                </button>
+                <div id="settings-dropdown" class="settings-dropdown absolute right-4 top-16 mt-2 w-48 bg-white rounded-md shadow-xl z-20">
+                    <a href="#" id="info-btn" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Info</a>
+                    <a href="#" id="store-list-btn" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Liste Negozi</a>
+                    <a href="#" id="reset-config-btn" class="block px-4 py-2 text-sm text-red-600 hover:bg-gray-100">Reset Configurazione</a>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="flex-grow p-4 overflow-y-auto">
+            <div id="auth-view" class="text-center p-8">
+                <p class="text-gray-600">Caricamento e autenticazione in corso...</p>
+                <i class="fas fa-spinner fa-spin text-4xl text-blue-500 mt-4"></i>
+            </div>
+
+            <div id="main-view" class="hidden">
+                <div id="items-container">
+                     <!-- Category Tabs -->
+                    <div class="mb-4">
+                        <div class="border-b border-gray-200">
+                            <nav class="-mb-px flex space-x-6" id="category-tabs">
+                               <button data-category="scarpe" class="category-tab whitespace-nowrap py-3 px-1 border-b-2 font-medium text-sm"><i class="fas fa-shoe-prints mr-2"></i>Scarpe</button>
+                               <button data-category="pinne" class="category-tab whitespace-nowrap py-3 px-1 border-b-2 font-medium text-sm"><i class="fas fa-water mr-2"></i>Pinne</button>
+                               <button data-category="non-inviabili" class="category-tab whitespace-nowrap py-3 px-1 border-b-2 font-medium text-sm"><i class="fas fa-ban mr-2"></i>Non Inviabili</button>
+                            </nav>
+                        </div>
+                    </div>
+
+                    <!-- Status and Search -->
+                    <div class="mb-4 flex items-center justify-between">
+                        <div class="flex-grow flex justify-center bg-gray-200 rounded-lg p-1 mr-2">
+                            <button data-status="spaiato" class="status-tab w-full py-2 text-sm font-semibold rounded-md">Spaiati</button>
+                            <button data-status="appaiato" class="status-tab w-full py-2 text-sm font-semibold rounded-md">Appaiati</button>
+                        </div>
+                        <div id="search-container">
+                            <button id="search-icon-btn" class="p-3 rounded-full hover:bg-gray-200">
+                                <i class="fas fa-search text-gray-600"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div id="search-bar-container" class="mb-4 relative hidden">
+                        <input type="text" id="search-input" class="w-full pl-4 pr-10 py-2 border rounded-lg" placeholder="Cerca per codice...">
+                        <button id="close-search-btn" class="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-500 hover:text-red-500">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+
+                    <div id="items-list" class="space-y-3"></div>
+                    <p id="empty-list-message" class="text-center text-gray-500 mt-8 hidden">Nessun articolo in questa lista.</p>
+                </div>
+            </div>
+        </main>
+
+        <!-- Footer / Add Button -->
+        <footer class="p-4 bg-white border-t border-gray-200">
+            <button id="add-item-btn" class="w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-transform transform hover:scale-105 shadow-lg disabled:bg-gray-400 disabled:cursor-not-allowed" disabled>
+                <i class="fas fa-plus mr-2"></i> Aggiungi Nuovo Articolo
+            </button>
+        </footer>
+
+        <!-- Modals -->
+        <div id="config-modal" class="fixed inset-0 bg-gray-800 bg-opacity-75 flex items-center justify-center p-4 z-50 hidden">
+            <div class="bg-white rounded-lg shadow-xl w-full max-w-md p-6">
+                <h2 class="text-xl font-bold mb-2">Configurazione Firebase Richiesta</h2>
+                <p class="text-sm text-gray-600 mb-4">Per usare l'app, inserisci le chiavi del tuo progetto Firebase. Le trovi nelle Impostazioni Progetto della console Firebase.</p>
+                <div class="space-y-4">
+                    <div>
+                        <label for="fb-projectId" class="block text-sm font-medium text-gray-700">Project ID</label>
+                        <input type="text" id="fb-projectId" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500" placeholder="il-tuo-project-id">
+                    </div>
+                    <div>
+                        <label for="fb-apiKey" class="block text-sm font-medium text-gray-700">API Key</label>
+                        <input type="text" id="fb-apiKey" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500" placeholder="AIzaSy...">
+                    </div>
+                    <div>
+                        <label for="fb-authDomain" class="block text-sm font-medium text-gray-700">Auth Domain</label>
+                        <input type="text" id="fb-authDomain" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500" placeholder="tuo-progetto.firebaseapp.com">
+                    </div>
+                </div>
+                <div class="mt-6">
+                    <button id="save-config-btn" class="w-full bg-blue-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-700">Salva e Ricarica</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="add-item-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden z-30">
+            <div class="bg-white rounded-lg shadow-xl w-full max-w-sm p-6 overflow-y-auto max-h-full">
+                <h2 class="text-xl font-bold mb-4">Aggiungi Spaiato</h2>
+                <div class="space-y-4">
+                    <div>
+                        <label for="item-code" class="block text-sm font-medium text-gray-700">Codice Articolo</label>
+                        <div class="mt-1 flex rounded-md shadow-sm">
+                            <input type="number" id="item-code" class="flex-1 block w-full min-w-0 rounded-none rounded-l-md px-3 py-2 border-gray-300 focus:ring-blue-500 focus:border-blue-500 sm:text-sm" placeholder="Es. 1234567">
+                            <button type="button" id="scan-btn" class="inline-flex items-center px-3 rounded-r-md border border-l-0 border-gray-300 bg-gray-50 text-gray-500 hover:bg-gray-100"><i class="fas fa-barcode text-xl"></i></button>
+                        </div>
+                    </div>
+                    <div id="side-selection" class="hidden">
+                        <span class="block text-sm font-medium text-gray-700">Lato</span>
+                        <div class="mt-2 grid grid-cols-2 gap-3">
+                            <button data-side="sx" class="side-btn border border-gray-300 rounded-md py-3 px-3 flex items-center justify-center text-sm font-medium uppercase hover:bg-gray-50 focus:outline-none"><i class="fas fa-shoe-prints mr-2 transform -scale-x-100"></i> Sinistra</button>
+                            <button data-side="dx" class="side-btn border border-gray-300 rounded-md py-3 px-3 flex items-center justify-center text-sm font-medium uppercase hover:bg-gray-50 focus:outline-none"><i class="fas fa-shoe-prints mr-2"></i> Destra</button>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="item-notes" class="block text-sm font-medium text-gray-700">Note o Posizione</label>
+                        <textarea id="item-notes" rows="3" class="mt-1 block w-full px-3 py-2 bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm" placeholder="Es. Scaffale B3"></textarea>
+                    </div>
+                </div>
+                <div class="mt-6 flex justify-end space-x-3">
+                    <button id="cancel-btn" class="bg-gray-200 text-gray-700 font-bold py-2 px-4 rounded-lg hover:bg-gray-300">Annulla</button>
+                    <button id="save-btn" class="bg-blue-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-700">Salva</button>
+                </div>
+            </div>
+        </div>
+        
+        <div id="scanner-modal" class="fixed inset-0 bg-black bg-opacity-75 flex flex-col items-center justify-center p-4 hidden z-40">
+            <div class="bg-white rounded-lg shadow-xl w-full max-w-sm p-4">
+                <h2 class="text-xl font-bold mb-2 text-center">Scansiona Codice</h2>
+                <div id="qr-reader" class="w-full"></div>
+                <button id="close-scanner-btn" class="mt-4 w-full bg-red-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-600">Chiudi</button>
+            </div>
+        </div>
+
+        <div id="confirm-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden z-40">
+            <div class="bg-white rounded-lg shadow-xl w-full max-w-sm p-6 text-center">
+                <div class="mx-auto mb-4"><i class="fas fa-trash-alt text-5xl text-red-500"></i></div>
+                <h2 id="confirm-title" class="text-xl font-bold mb-2">Sei sicuro?</h2>
+                <p id="confirm-text" class="text-gray-600 mb-6"></p>
+                <div class="flex justify-center space-x-4">
+                     <button id="confirm-cancel-btn" class="bg-gray-300 text-gray-800 font-bold py-2 px-6 rounded-lg hover:bg-gray-400">Annulla</button>
+                    <button id="confirm-ok-btn" class="bg-red-600 text-white font-bold py-2 px-6 rounded-lg hover:bg-red-700">Conferma</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="message-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden z-50">
+            <div class="bg-white rounded-lg shadow-xl w-full max-w-sm p-6 text-center">
+                <div id="message-icon" class="mx-auto mb-4"></div>
+                <h2 id="message-title" class="text-xl font-bold mb-2"></h2>
+                <p id="message-text" class="text-gray-600 mb-6"></p>
+                <button id="message-ok-btn" class="bg-blue-600 text-white font-bold py-2 px-6 rounded-lg hover:bg-blue-700">OK</button>
+            </div>
+        </div>
+
+        <div id="info-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden z-30">
+            <div class="bg-white rounded-lg shadow-xl w-full max-w-lg p-6 overflow-y-auto max-h-full">
+                <h2 class="text-2xl font-bold mb-4 text-center">🏁 Regole del Gioco 🏁</h2>
+                <div class="text-gray-700 space-y-6">
+                    <div>
+                        <h3 class="font-semibold text-lg">Obiettivo:</h3>
+                        <p>L'obiettivo di questa app è gestire in modo più efficiente e rapido gli spaiati in negozio. Non sarà più necessario cercare manualmente i codici: il sistema gestirà automaticamente l’abbinamento.</p>
+                    </div>
+                    <div>
+                        <h3 class="font-semibold text-lg">🎯 Come Aggiungere un Nuovo Spaiato:</h3>
+                        <p>Ogni nuovo "spaiato" deve essere inserito esclusivamente tramite il pulsante <strong class="text-blue-600">"Aggiungi Nuovo Articolo"</strong>. Una volta premuto, inserisci (o scansiona) il <strong>codice</strong> dell'articolo e seleziona il <strong>lato</strong> (DX o SX). L'app controllerà automaticamente se la controparte è già presente e gestirà l'abbinamento o registrerà il nuovo spaiato.</p>
+                    </div>
+                    <hr>
+                    <div>
+                        <h3 class="font-semibold text-lg">🚚 Gestione Articoli per il CAR</h3>
+                        <p class="text-sm text-gray-600 mb-4">La procedura di gestione spaiati si applica solo su determinati prodotti.</p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <h4 class="font-bold text-green-600">✅ Articoli da Inviare al CAR</h4>
+                                <ul class="list-disc list-inside mt-2 space-y-1">
+                                    <li>SCARPE (running, montagna, walking, sport co, tennis, ecc)</li>
+                                    <li>PINNE</li>
+                                    <li>ROLLER</li>
+                                </ul>
+                            </div>
+                            <div>
+                                <h4 class="font-bold text-red-600">❌ Articoli da NON Inviare al CAR</h4>
+                                <ul class="list-disc list-inside mt-2 space-y-1">
+                                    <li>SCARPE SCOGLIO</li>
+                                    <li>ESPADRILLAS</li>
+                                    <li>GUANTONI</li>
+                                    <li>KIT</li>
+                                    <li>CIABATTE (di ogni tipologia)</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                     <div class="mt-4 p-3 bg-yellow-100 border-l-4 border-yellow-400 text-yellow-700">
+                        <p class="font-bold">Nota Bene:</p>
+                        <p>Assicurarsi che gli articoli siano completi e vendibili (verificare la presenza di lacci, solette, tacchetti, ruote, ecc.).</p>
+                    </div>
+                </div>
+                <div class="mt-6 flex justify-end">
+                    <button id="info-close-btn" class="bg-blue-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-700">Ho capito!</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="store-list-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden z-30">
+            <div class="bg-white rounded-lg shadow-xl w-full max-w-sm p-6">
+                <h2 class="text-xl font-bold mb-4">Liste Negozi</h2>
+                <div id="stores-container" class="space-y-2 mb-4 max-h-40 overflow-y-auto"></div>
+                <div>
+                    <h3 class="text-lg font-semibold mb-2">Crea Nuova Lista</h3>
+                    <div class="flex space-x-2">
+                        <input type="text" id="new-store-name" class="flex-1 block w-full rounded-md px-3 py-2 border-gray-300 focus:ring-blue-500 focus:border-blue-500" placeholder="Nome Negozio">
+                        <button id="create-store-btn" class="bg-blue-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-700"><i class="fas fa-plus"></i></button>
+                    </div>
+                </div>
+                 <div class="mt-6 flex justify-end">
+                    <button id="store-list-close-btn" class="bg-gray-200 text-gray-700 font-bold py-2 px-4 rounded-lg hover:bg-gray-300">Chiudi</button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, addDoc, getDocs, writeBatch, query, where, onSnapshot, serverTimestamp, deleteDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const UIElements = {
+            addItemBtn: document.getElementById('add-item-btn'),
+            addItemModal: document.getElementById('add-item-modal'),
+            cancelBtn: document.getElementById('cancel-btn'),
+            saveBtn: document.getElementById('save-btn'),
+            itemCodeInput: document.getElementById('item-code'),
+            itemNotesInput: document.getElementById('item-notes'),
+            sideSelection: document.getElementById('side-selection'),
+            sideBtns: document.querySelectorAll('.side-btn'),
+            itemsList: document.getElementById('items-list'),
+            categoryTabs: document.querySelectorAll('.category-tab'),
+            statusTabs: document.querySelectorAll('.status-tab'),
+            loadingIndicator: document.getElementById('loading-indicator'),
+            emptyListMessage: document.getElementById('empty-list-message'),
+            scanBtn: document.getElementById('scan-btn'),
+            scannerModal: document.getElementById('scanner-modal'),
+            closeScannerBtn: document.getElementById('close-scanner-btn'),
+            confirmModal: document.getElementById('confirm-modal'),
+            settingsBtn: document.getElementById('settings-btn'),
+            settingsDropdown: document.getElementById('settings-dropdown'),
+            infoBtn: document.getElementById('info-btn'),
+            infoModal: document.getElementById('info-modal'),
+            infoCloseBtn: document.getElementById('info-close-btn'),
+            storeListBtn: document.getElementById('store-list-btn'),
+            storeListModal: document.getElementById('store-list-modal'),
+            storeListCloseBtn: document.getElementById('store-list-close-btn'),
+            storesContainer: document.getElementById('stores-container'),
+            newStoreNameInput: document.getElementById('new-store-name'),
+            createStoreBtn: document.getElementById('create-store-btn'),
+            currentStoreName: document.getElementById('current-store-name'),
+            searchIconBtn: document.getElementById('search-icon-btn'),
+            searchBarContainer: document.getElementById('search-bar-container'),
+            searchInput: document.getElementById('search-input'),
+            closeSearchBtn: document.getElementById('close-search-btn'),
+            userIdDisplay: document.getElementById('user-id-display'),
+            configModal: document.getElementById('config-modal'),
+            saveConfigBtn: document.getElementById('save-config-btn'),
+            resetConfigBtn: document.getElementById('reset-config-btn'),
+            authView: document.getElementById('auth-view'),
+            mainView: document.getElementById('main-view'),
+        };
+
+        function startApp(firebaseConfig) {
+            const app = initializeApp(firebaseConfig);
+            const auth = getAuth(app);
+            const db = getFirestore(app);
+            const appId = firebaseConfig.projectId || 'default-app-id';
+
+            let selectedSide = null;
+            let currentState = { category: 'scarpe', status: 'spaiato', activeStore: null };
+            let stores = [];
+            let unfilteredItems = [];
+            let unsubscribe = () => {};
+            let html5QrcodeScanner;
+            let currentUserId = null;
+
+            onAuthStateChanged(auth, user => {
+                if (user) {
+                    currentUserId = user.uid;
+                    UIElements.userIdDisplay.textContent = `Mio ID: ${currentUserId.substring(0, 6)}...`;
+                    UIElements.authView.classList.add('hidden');
+                    UIElements.mainView.classList.remove('hidden');
+                    setupUI();
+                    loadStores();
+                } else {
+                    signInAnonymously(auth).catch(error => {
+                        console.error("Authentication Error:", error);
+                        UIElements.authView.innerHTML = '<p class="text-red-500">Impossibile connettersi. Verifica la configurazione di Firebase e ricarica la pagina.</p>';
+                    });
+                }
+            });
+
+            function setupUI() {
+                const { addItemBtn, cancelBtn, saveBtn, sideBtns, categoryTabs, statusTabs, scanBtn, closeScannerBtn, settingsBtn, infoBtn, infoCloseBtn, storeListBtn, storeListCloseBtn, createStoreBtn, searchIconBtn, searchInput, closeSearchBtn, resetConfigBtn } = UIElements;
+                
+                addItemBtn.addEventListener('click', () => {
+                    resetModal();
+                    updateModalForCategory();
+                    UIElements.addItemModal.classList.remove('hidden');
+                });
+
+                cancelBtn.addEventListener('click', () => UIElements.addItemModal.classList.add('hidden'));
+                saveBtn.addEventListener('click', handleSaveItem);
+                
+                sideBtns.forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        sideBtns.forEach(b => b.classList.remove('bg-blue-500', 'text-white'));
+                        btn.classList.add('bg-blue-500', 'text-white');
+                        selectedSide = btn.dataset.side;
+                    });
+                });
+
+                categoryTabs.forEach(tab => tab.addEventListener('click', () => switchCategory(tab.dataset.category)));
+                statusTabs.forEach(tab => tab.addEventListener('click', () => switchStatus(tab.dataset.status)));
+                
+                scanBtn.addEventListener('click', startScanner);
+                closeScannerBtn.addEventListener('click', stopScanner);
+                
+                settingsBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    UIElements.settingsDropdown.style.display = UIElements.settingsDropdown.style.display === 'block' ? 'none' : 'block';
+                });
+                
+                infoBtn.addEventListener('click', () => UIElements.infoModal.classList.remove('hidden'));
+                infoCloseBtn.addEventListener('click', () => UIElements.infoModal.classList.add('hidden'));
+                
+                storeListBtn.addEventListener('click', () => UIElements.storeListModal.classList.remove('hidden'));
+                storeListCloseBtn.addEventListener('click', () => UIElements.storeListModal.classList.add('hidden'));
+                createStoreBtn.addEventListener('click', handleCreateStore);
+                
+                searchIconBtn.addEventListener('click', () => {
+                    UIElements.searchBarContainer.classList.remove('hidden');
+                    UIElements.searchIconBtn.classList.add('hidden');
+                    searchInput.focus();
+                });
+                
+                closeSearchBtn.addEventListener('click', () => {
+                    UIElements.searchBarContainer.classList.add('hidden');
+                    UIElements.searchIconBtn.classList.remove('hidden');
+                    searchInput.value = '';
+                    filterAndRenderItems();
+                });
+
+                searchInput.addEventListener('input', filterAndRenderItems);
+
+                resetConfigBtn.addEventListener('click', () => {
+                    localStorage.removeItem('firebaseConfig');
+                    location.reload();
+                });
+
+                window.addEventListener('click', () => {
+                    if (UIElements.settingsDropdown.style.display === 'block') {
+                        UIElements.settingsDropdown.style.display = 'none';
+                    }
+                });
+                
+                updateTabs();
+            }
+            
+            function switchCategory(category) {
+                currentState.category = category;
+                updateTabs();
+                listenToItems();
+            }
+
+            function switchStatus(status) {
+                currentState.status = status;
+                updateTabs();
+                listenToItems();
+            }
+
+            async function loadStores() {
+                const storesRef = collection(db, 'artifacts', appId, 'public', 'data', 'stores');
+                onSnapshot(storesRef, (snapshot) => {
+                    stores = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    renderStoreList();
+                    
+                    const lastStoreId = localStorage.getItem('activeStoreId');
+                    if (lastStoreId && stores.some(s => s.id === lastStoreId)) {
+                        switchStore(lastStoreId);
+                    } else if (stores.length > 0) {
+                        switchStore(stores[0].id);
+                    } else {
+                        currentState.activeStore = null;
+                        localStorage.removeItem('activeStoreId');
+                        UIElements.currentStoreName.textContent = "Crea una lista negozio";
+                        UIElements.addItemBtn.disabled = true;
+                        unfilteredItems = [];
+                        filterAndRenderItems();
+                        UIElements.emptyListMessage.textContent = "Per iniziare, crea una lista dal menu in alto a destra.";
+                    }
+                }, (error) => {
+                    console.error("Firestore Listener Error:", error);
+                    showMessage('Errore di Connessione', 'Impossibile caricare i dati. Potrebbe esserci un problema con le regole di sicurezza di Firestore.', 'error');
+                });
+            }
+
+            function renderStoreList() {
+                UIElements.storesContainer.innerHTML = '';
+                if (stores.length === 0) {
+                    UIElements.storesContainer.innerHTML = '<p class="text-sm text-gray-500">Nessuna lista creata.</p>';
+                    return;
+                }
+                stores.forEach(store => {
+                    const storeEl = document.createElement('div');
+                    storeEl.className = 'flex items-center justify-between p-2 rounded-md';
+                    
+                    const button = document.createElement('button');
+                    button.textContent = store.name;
+                    button.className = `w-full text-left ${store.id === currentState.activeStore ? 'font-bold text-blue-600' : ''}`;
+                    button.onclick = () => {
+                        switchStore(store.id);
+                        UIElements.storeListModal.classList.add('hidden');
+                    };
+
+                    const deleteBtn = document.createElement('button');
+                    deleteBtn.innerHTML = '<i class="fas fa-trash-alt text-gray-400 hover:text-red-500"></i>';
+                    deleteBtn.className = 'px-2';
+                    deleteBtn.onclick = (e) => {
+                        e.stopPropagation();
+                        handleDeleteStore(store.id, store.name);
+                    };
+
+                    storeEl.appendChild(button);
+                    storeEl.appendChild(deleteBtn);
+                    UIElements.storesContainer.appendChild(storeEl);
+                });
+            }
+            
+            async function handleDeleteStore(storeId, storeName) {
+                showConfirm(`Sei sicuro di voler eliminare la lista "${storeName}" e tutti i suoi articoli? L'azione è irreversibile.`, async () => {
+                    UIElements.loadingIndicator.classList.remove('hidden');
+                    
+                    const categories = ['scarpe', 'pinne', 'non-inviabili'];
+                    for (const category of categories) {
+                        const itemsRef = collection(db, 'artifacts', appId, 'public', 'data', 'stores', storeId, category);
+                        const itemsSnapshot = await getDocs(itemsRef);
+                        const batch = writeBatch(db);
+                        itemsSnapshot.forEach(doc => {
+                            batch.delete(doc.ref);
+                        });
+                        await batch.commit();
+                    }
+
+                    const storeRef = doc(db, 'artifacts', appId, 'public', 'data', 'stores', storeId);
+                    await deleteDoc(storeRef);
+
+                    UIElements.loadingIndicator.classList.add('hidden');
+                    showMessage('Successo', `Lista "${storeName}" eliminata.`, 'success');
+                });
+            }
+
+
+            async function handleCreateStore() {
+                const newName = UIElements.newStoreNameInput.value.trim();
+                if (!newName) {
+                    showMessage('Errore', 'Inserisci un nome per la nuova lista.', 'error');
+                    return;
+                }
+                UIElements.createStoreBtn.disabled = true;
+                const newStoreRef = doc(collection(db, 'artifacts', appId, 'public', 'data', 'stores'));
+                await setDoc(newStoreRef, { name: newName, createdAt: serverTimestamp() });
+                UIElements.newStoreNameInput.value = '';
+                UIElements.createStoreBtn.disabled = false;
+                showMessage('Successo', `Lista "${newName}" creata.`, 'success');
+                if (!currentState.activeStore) {
+                    switchStore(newStoreRef.id);
+                }
+            }
+            
+            function switchStore(storeId) {
+                currentState.activeStore = storeId;
+                localStorage.setItem('activeStoreId', storeId);
+                const store = stores.find(s => s.id === storeId);
+                if (store) {
+                    UIElements.currentStoreName.textContent = `Lista: ${store.name}`;
+                    UIElements.addItemBtn.disabled = false;
+                }
+                listenToItems();
+                renderStoreList();
+            }
+
+            function startScanner() {
+                UIElements.scannerModal.classList.remove('hidden');
+                html5QrcodeScanner = new Html5Qrcode("qr-reader");
+                const config = { fps: 10, qrbox: { width: 250, height: 250 } };
+                html5QrcodeScanner.start({ facingMode: "environment" }, config, (text) => {
+                    UIElements.itemCodeInput.value = text;
+                    stopScanner();
+                }, () => {});
+            }
+
+            function stopScanner() {
+                if (html5QrcodeScanner) {
+                    html5QrcodeScanner.stop().catch(err => console.error("Failed to stop scanner", err));
+                }
+                UIElements.scannerModal.classList.add('hidden');
+            }
+
+            function updateModalForCategory() {
+                UIElements.sideSelection.classList.toggle('hidden', !(currentState.category === 'scarpe' || currentState.category === 'non-inviabili'));
+            }
+            
+            function resetModal() {
+                UIElements.itemCodeInput.value = '';
+                UIElements.itemNotesInput.value = '';
+                selectedSide = null;
+                UIElements.sideBtns.forEach(b => b.classList.remove('bg-blue-500', 'text-white'));
+            }
+
+            function updateTabs() {
+                UIElements.categoryTabs.forEach(tab => {
+                    tab.classList.toggle('tab-active', tab.dataset.category === currentState.category);
+                    tab.classList.toggle('tab-inactive', tab.dataset.category !== currentState.category);
+                });
+                UIElements.statusTabs.forEach(tab => {
+                    tab.classList.toggle('bg-blue-600', tab.dataset.status === currentState.status);
+                    tab.classList.toggle('text-white', tab.dataset.status === currentState.status);
+                    tab.classList.toggle('text-gray-600', tab.dataset.status !== currentState.status);
+                });
+            }
+
+            async function handleSaveItem() {
+                const code = UIElements.itemCodeInput.value.trim();
+                const notes = UIElements.itemNotesInput.value.trim();
+                if (!code) return showMessage('Errore', 'Il codice articolo è obbligatorio.', 'error');
+                
+                const needsSide = currentState.category === 'scarpe' || currentState.category === 'non-inviabili';
+                if (needsSide && !selectedSide) return showMessage('Errore', 'Seleziona un lato (Destra o Sinistra).', 'error');
+                
+                UIElements.loadingIndicator.classList.remove('hidden');
+                UIElements.saveBtn.disabled = true;
+                try {
+                    if (needsSide) {
+                        await processPairedItem(code, selectedSide, notes);
+                    } else {
+                        await addNewItem(code, null, 'spaiato', notes);
+                    }
+                } catch (error) {
+                    console.error("Save Error:", error);
+                    showMessage('Errore', 'Si è verificato un problema durante il salvataggio.', 'error');
+                } finally {
+                    UIElements.loadingIndicator.classList.add('hidden');
+                    UIElements.saveBtn.disabled = false;
+                    UIElements.addItemModal.classList.add('hidden');
+                }
+            }
+
+            async function processPairedItem(code, side, notes) {
+                const oppositeSide = side === 'dx' ? 'sx' : 'dx';
+                const itemsRef = collection(db, 'artifacts', appId, 'public', 'data', 'stores', currentState.activeStore, currentState.category);
+                const q = query(itemsRef, where("code", "==", code), where("side", "==", oppositeSide), where("status", "==", "spaiato"));
+                
+                const querySnapshot = await getDocs(q);
+
+                if (!querySnapshot.empty) {
+                    const batch = writeBatch(db);
+                    const docToUpdate = querySnapshot.docs[0];
+                    batch.update(docToUpdate.ref, { 
+                        status: 'appaiato', 
+                        notes: notes || docToUpdate.data().notes || "",
+                        matchedBy: currentUserId,
+                        matchedAt: serverTimestamp()
+                    });
+                    
+                    const newItemData = { 
+                        code, 
+                        side, 
+                        status: 'appaiato', 
+                        createdAt: serverTimestamp(), 
+                        notes,
+                        authorId: currentUserId,
+                        matchedBy: currentUserId,
+                        matchedAt: serverTimestamp()
+                    };
+                    const newDocRef = doc(itemsRef);
+                    batch.set(newDocRef, newItemData);
+
+                    await batch.commit();
+                    showMessage('Successo!', `Articolo ${code} abbinato con successo!`, 'success');
+                } else {
+                    await addNewItem(code, side, 'spaiato', notes);
+                    showMessage('Registrato', `Nuovo articolo ${code} (${side.toUpperCase()}) aggiunto agli spaiati.`, 'info');
+                }
+            }
+
+            async function addNewItem(code, side, status, notes) {
+                const newItem = { 
+                    code, 
+                    status, 
+                    notes, 
+                    createdAt: serverTimestamp(),
+                    authorId: currentUserId 
+                };
+                if (side) newItem.side = side;
+                const itemsRef = collection(db, 'artifacts', appId, 'public', 'data', 'stores', currentState.activeStore, currentState.category);
+                await addDoc(itemsRef, newItem);
+            }
+
+            function listenToItems() {
+                unsubscribe();
+                if (!currentState.activeStore) {
+                    unfilteredItems = [];
+                    filterAndRenderItems();
+                    return;
+                }
+                
+                UIElements.loadingIndicator.classList.remove('hidden');
+                const q = query(collection(db, 'artifacts', appId, 'public', 'data', 'stores', currentState.activeStore, currentState.category), where("status", "==", currentState.status));
+                unsubscribe = onSnapshot(q, (querySnapshot) => {
+                    unfilteredItems = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    unfilteredItems.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+                    filterAndRenderItems();
+                    UIElements.loadingIndicator.classList.add('hidden');
+                }, (error) => {
+                    console.error("Firestore Listener Error:", error);
+                    UIElements.loadingIndicator.classList.add('hidden');
+                    showMessage('Errore di Connessione', 'Impossibile caricare i dati.', 'error');
+                });
+            }
+            
+            function filterAndRenderItems() {
+                const searchTerm = UIElements.searchInput.value.toLowerCase().trim();
+                if (!searchTerm) {
+                    renderItems(unfilteredItems);
+                    return;
+                }
+                const filtered = unfilteredItems.filter(item => item.code.toLowerCase().includes(searchTerm));
+                renderItems(filtered);
+            }
+
+            function handleDelete(id, code) {
+                const text = currentState.status === 'appaiato' 
+                    ? `Vuoi davvero archiviare la coppia con codice ${code}? L'azione è irreversibile.`
+                    : `Vuoi davvero rimuovere l'articolo spaiato con codice ${code}?`;
+                
+                showConfirm(text, async () => {
+                    UIElements.loadingIndicator.classList.remove('hidden');
+                    const itemsRef = collection(db, 'artifacts', appId, 'public', 'data', 'stores', currentState.activeStore, currentState.category);
+                    if (currentState.status === 'appaiato') {
+                        const q = query(itemsRef, where("code", "==", code), where("status", "==", "appaiato"));
+                        const querySnapshot = await getDocs(q);
+                        const batch = writeBatch(db);
+                        querySnapshot.forEach(doc => batch.delete(doc.ref));
+                        await batch.commit();
+                    } else {
+                        const itemRef = doc(itemsRef, id);
+                        await deleteDoc(itemRef);
+                    }
+                    UIElements.loadingIndicator.classList.add('hidden');
+                    showMessage('Successo!', `Articolo/coppia ${code} rimosso/a.`, 'success');
+                });
+            }
+
+            function renderItems(items) {
+                const { itemsList, emptyListMessage } = UIElements;
+                itemsList.innerHTML = '';
+                emptyListMessage.classList.toggle('hidden', items.length > 0);
+                emptyListMessage.textContent = 'Nessun articolo in questa lista.';
+
+                items.forEach(item => {
+                    const itemCard = document.createElement('div');
+                    itemCard.className = 'bg-white p-4 rounded-lg shadow-md border border-gray-200 flex items-center justify-between';
+                    
+                    let sideIconHTML = '';
+                    if (item.side) {
+                        const leftColor = item.side === 'sx' ? 'text-green-500' : 'text-gray-400';
+                        const rightColor = item.side === 'dx' ? 'text-green-500' : 'text-gray-400';
+                        sideIconHTML = `
+                            <div class="flex text-2xl">
+                                <i class="fas fa-shoe-prints ${leftColor} transform -scale-x-100"></i>
+                                <i class="fas fa-shoe-prints ${rightColor} ml-1"></i>
+                            </div>
+                        `;
+                    } else {
+                        sideIconHTML = `<i class="fas fa-water text-blue-500 text-2xl"></i>`;
+                    }
+                    const date = item.createdAt ? new Date(item.createdAt.seconds * 1000).toLocaleDateString('it-IT') : 'N/A';
+                    const notesHTML = item.notes ? `<p class="text-xs text-gray-500 mt-1 italic"><i class="fas fa-info-circle mr-1"></i>${item.notes}</p>` : '';
+                    const deleteButtonHTML = `<button data-id="${item.id}" data-code="${item.code}" class="delete-btn text-gray-400 hover:text-red-500 ml-4"><i class="fas fa-trash-alt"></i></button>`;
+                    
+                    const authorId = item.authorId ? item.authorId.substring(0, 6) : 'N/D';
+                    const authorHTML = `<p class="text-xs text-gray-500">Aggiunto da <span class="font-semibold font-mono">${authorId}</span> il ${date}</p>`;
+                    const matchedBy = item.matchedBy ? item.matchedBy.substring(0, 6) : '';
+                    const matchedHTML = item.status === 'appaiato' && matchedBy 
+                        ? `<p class="text-xs text-green-600 font-medium">Abbinato da <span class="font-semibold font-mono">${matchedBy}</span></p>` 
+                        : '';
+
+                    itemCard.innerHTML = `
+                        <div class="flex items-start space-x-4 flex-grow">
+                            ${sideIconHTML}
+                            <div class="flex-grow">
+                                <p class="font-bold text-lg text-gray-800">${item.code}</p>
+                                ${authorHTML}
+                                ${matchedHTML}
+                                ${notesHTML}
+                            </div>
+                        </div>
+                        <div class="flex items-center">
+                           <span class="px-3 py-1 text-xs font-semibold rounded-full ${item.status === 'spaiato' ? 'bg-yellow-200 text-yellow-800' : 'bg-green-200 text-green-800'}">${item.status}</span>
+                           ${deleteButtonHTML}
+                        </div>
+                    `;
+                    itemsList.appendChild(itemCard);
+                });
+
+                document.querySelectorAll('.delete-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        handleDelete(btn.dataset.id, btn.dataset.code);
+                    });
+                });
+            }
+            
+            function showConfirm(text, onConfirm) {
+                const { confirmModal, confirmText, confirmOkBtn, confirmCancelBtn } = {
+                    confirmModal: document.getElementById('confirm-modal'),
+                    confirmText: document.getElementById('confirm-text'),
+                    confirmOkBtn: document.getElementById('confirm-ok-btn'),
+                    confirmCancelBtn: document.getElementById('confirm-cancel-btn'),
+                };
+                confirmText.textContent = text;
+                confirmModal.classList.remove('hidden');
+                confirmOkBtn.onclick = () => {
+                    confirmModal.classList.add('hidden');
+                    onConfirm();
+                };
+                confirmCancelBtn.onclick = () => confirmModal.classList.add('hidden');
+            }
+
+            function showMessage(title, text, type = 'info') {
+                const modal = document.getElementById('message-modal');
+                const iconEl = document.getElementById('message-icon');
+                const titleEl = document.getElementById('message-title');
+                const textEl = document.getElementById('message-text');
+                const okBtn = document.getElementById('message-ok-btn');
+                titleEl.textContent = title;
+                textEl.textContent = text;
+                let iconHtml, btnClass;
+                switch (type) {
+                    case 'success':
+                        [iconHtml, btnClass] = ['<i class="fas fa-check-circle text-5xl text-green-500"></i>', 'bg-green-600 hover:bg-green-700'];
+                        break;
+                    case 'error':
+                        [iconHtml, btnClass] = ['<i class="fas fa-times-circle text-5xl text-red-500"></i>', 'bg-red-600 hover:bg-red-700'];
+                        break;
+                    default:
+                        [iconHtml, btnClass] = ['<i class="fas fa-info-circle text-5xl text-blue-500"></i>', 'bg-blue-600 hover:bg-blue-700'];
+                        break;
+                }
+                iconEl.innerHTML = iconHtml;
+                okBtn.className = `w-full text-white font-bold py-2 px-4 rounded-lg ${btnClass}`;
+                modal.classList.remove('hidden');
+                okBtn.onclick = () => modal.classList.add('hidden');
+            }
+        }
+
+        // --- NUOVA LOGICA DI AVVIO ---
+        const savedConfigJSON = localStorage.getItem('firebaseConfig');
+        if (savedConfigJSON) {
+            try {
+                const savedConfig = JSON.parse(savedConfigJSON);
+                startApp(savedConfig);
+            } catch (e) {
+                localStorage.removeItem('firebaseConfig');
+                location.reload();
+            }
+        } else {
+            UIElements.authView.classList.add('hidden');
+            UIElements.mainView.classList.add('hidden');
+            UIElements.configModal.classList.remove('hidden');
+            UIElements.saveConfigBtn.addEventListener('click', () => {
+                const projectId = document.getElementById('fb-projectId').value.trim();
+                const apiKey = document.getElementById('fb-apiKey').value.trim();
+                const authDomain = document.getElementById('fb-authDomain').value.trim();
+
+                if (!projectId || !apiKey || !authDomain) {
+                    alert('Per favore, compila tutti i campi.');
+                    return;
+                }
+
+                const config = { projectId, apiKey, authDomain };
+                localStorage.setItem('firebaseConfig', JSON.stringify(config));
+                location.reload();
+            });
+        }
+        
+        // PWA Service Worker Registration
+        if ('serviceWorker' in navigator) {
+            const serviceWorkerCode = `
+                const CACHE_NAME = 'spaiati-app-cache-v1';
+                const urlsToCache = [
+                    '/',
+                    'https://cdn.tailwindcss.com',
+                    'https://unpkg.com/html5-qrcode/html5-qrcode.min.js',
+                    'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap',
+                    'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css'
+                ];
+
+                self.addEventListener('install', event => {
+                    event.waitUntil(
+                        caches.open(CACHE_NAME)
+                            .then(cache => {
+                                console.log('Opened cache');
+                                return cache.addAll(urlsToCache);
+                            })
+                    );
+                });
+
+                self.addEventListener('fetch', event => {
+                    event.respondWith(
+                        caches.match(event.request)
+                            .then(response => {
+                                if (response) {
+                                    return response;
+                                }
+                                return fetch(event.request);
+                            }
+                        )
+                    );
+                });
+            `;
+            const blob = new Blob([serviceWorkerCode], { type: 'application/javascript' });
+            const swUrl = URL.createObjectURL(blob);
+
+            navigator.serviceWorker.register(swUrl)
+                .then(registration => {
+                    console.log('ServiceWorker registration successful with scope: ', registration.scope);
+                })
+                .catch(error => {
+                    console.log('ServiceWorker registration failed: ', error);
+                });
+        }
+
+    </script>
+</body>
+</html>
